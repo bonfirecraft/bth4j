@@ -44,7 +44,7 @@
         Designed for high availability and efficient resource utilization.
 
     </description>
-    <url>https://github.com/BonfireTrunk/bth4j</url>
+    <url>https://github.com/bonfirecraft/bth4j</url>
 
     <licenses>
         <license>
@@ -59,14 +59,14 @@
             <name>Bonfire Team</name>
             <email>oss@bonfire.today</email>
             <organization>Bonfire</organization>
-            <organizationUrl>https://github.com/BonfireTrunk</organizationUrl>
+            <organizationUrl>https://github.com/bonfirecraft</organizationUrl>
         </developer>
     </developers>
 
     <scm>
-        <connection>scm:git:git://github.com/BonfireTrunk/bth4j.git</connection>
-        <developerConnection>scm:git:ssh://github.com/BonfireTrunk/bth4j.git</developerConnection>
-        <url>https://github.com/BonfireTrunk/bth4j</url>
+        <connection>scm:git:git://github.com/bonfirecraft/bth4j.git</connection>
+        <developerConnection>scm:git:ssh://github.com/bonfirecraft/bth4j.git</developerConnection>
+        <url>https://github.com/bonfirecraft/bth4j</url>
         <tag>HEAD</tag>
     </scm>
 
