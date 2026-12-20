@@ -35,7 +35,7 @@ Terminology is the library's: task states QUEUED, SCHEDULED, LEASED, SUCCEEDED, 
 
 ## Brand Commitments
 
-Name: bth4j (lowercase), published by Bonfire Trunk. No logo, no brand palette, no voice guide exist. The owner's standing brief: "simple but polished"; "polished, fast and easy on the eye" (2026-11-03).
+Name: bth4j (lowercase), published by Bonfire Craft. No logo, no brand palette, no voice guide exist. The owner's standing brief: "simple but polished"; "polished, fast and easy on the eye" (2026-11-03).
 
 ## Evidence on Hand
 

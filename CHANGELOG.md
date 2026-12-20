@@ -553,7 +553,7 @@ newer, depending on the store. See `docs/design-3.0.md`.
 - Retention and purge per terminal state, with unique-key release; `quiet()` and `resume()` on the runner.
 - Inspection on the client: `task(id)`, `counts()` and `tasks(state, queue, afterId, limit)`.
 - Builder settings are validated, and `build()` fails early on a missing store or an invalid queue configuration.
-- GitHub Actions workflows for pull request builds, CLA checks and releases, using the shared BonfireTrunk workflows.
+- GitHub Actions workflows for pull request builds, CLA checks and releases, using the shared bonfirecraft workflows.
 - `CHANGELOG.md` and a Contributing section in the README.
 - Cancel: `AdminOps.cancel(id, revision, reason)` cancels a QUEUED or SCHEDULED task at once and asks a LEASED task to stop; the runner learns of it when it renews the lease, `TaskContext.cancelRequested()` and `checkCancelled()` show it to the processor, and the task ends CANCELLED with the reason kept on the record. `TaskType.interruptOnCancel()` also interrupts the processor's thread.
 - `startBy` is enforced: a QUEUED or SCHEDULED task whose `startBy` passed is never claimed, maintenance moves it to EXPIRED and the runner emits `TaskEvent.Expired`.
