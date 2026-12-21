@@ -179,9 +179,96 @@ class CronTest {
 
     @Test
     void nextRejectsAnExpressionThatDoesNotParseAsValidateDoes() {
-        assertThatThrownBy(() -> Cron.next("not a cron", Instant.parse("2026-01-01T00:00:00Z")))
+        var after = Instant.parse("2026-01-01T00:00:00Z");
+        assertThatThrownBy(() -> Cron.next("not a cron", after))
                 .isInstanceOf(TaskValidationException.class)
                 .hasMessageContaining("not a cron");
+        assertThatThrownBy(() -> Cron.next(null, after)).isInstanceOf(TaskValidationException.class);
+        assertThatThrownBy(() -> Cron.next(null, after, BERLIN)).isInstanceOf(TaskValidationException.class);
+        assertThatThrownBy(() -> Cron.next("  ", after)).isInstanceOf(TaskValidationException.class);
+    }
+
+    @Test
+    void standardUnixDayOfWeekValuesRangesAndSteps() {
+        // 2026-01-01 is Thu, 02 Fri, 03 Sat, 04 Sun, 05 Mon, 06 Tue, 07 Wed, 08 Thu, 09 Fri, 10 Sat, 11 Sun
+        for (var sunday : List.of("0 0 * * 0", "0 0 * * 7", "0 0 * * SUN", "0 0 * * sun", "0 0 * * SUN-SUN")) {
+            assertThat(fires(sunday, "2026-01-01T00:00:00Z", ZoneOffset.UTC, 2))
+                    .as(sunday)
+                    .containsExactly(Instant.parse("2026-01-04T00:00:00Z"), Instant.parse("2026-01-11T00:00:00Z"));
+        }
+        for (var sunToTue : List.of("0 0 * * SUN-TUE", "0 0 * * 0-2")) {
+            assertThat(fires(sunToTue, "2026-01-03T00:00:00Z", ZoneOffset.UTC, 4))
+                    .as(sunToTue)
+                    .containsExactly(
+                            Instant.parse("2026-01-04T00:00:00Z"),
+                            Instant.parse("2026-01-05T00:00:00Z"),
+                            Instant.parse("2026-01-06T00:00:00Z"),
+                            Instant.parse("2026-01-11T00:00:00Z"));
+        }
+        for (var friToSun : List.of("0 0 * * FRI-SUN", "0 0 * * fri-sun", "0 0 * * 5-7", "0 0 * * 5-0")) {
+            assertThat(fires(friToSun, "2026-01-01T00:00:00Z", ZoneOffset.UTC, 4))
+                    .as(friToSun)
+                    .containsExactly(
+                            Instant.parse("2026-01-02T00:00:00Z"),
+                            Instant.parse("2026-01-03T00:00:00Z"),
+                            Instant.parse("2026-01-04T00:00:00Z"),
+                            Instant.parse("2026-01-09T00:00:00Z"));
+        }
+        assertThat(fires("0 0 * * SAT-SUN", "2026-01-01T00:00:00Z", ZoneOffset.UTC, 3))
+                .containsExactly(
+                        Instant.parse("2026-01-03T00:00:00Z"),
+                        Instant.parse("2026-01-04T00:00:00Z"),
+                        Instant.parse("2026-01-10T00:00:00Z"));
+        for (var allSeven : List.of("0 0 * * MON-SUN", "0 0 * * 0-7")) {
+            assertThat(fires(allSeven, "2026-01-01T00:00:00Z", ZoneOffset.UTC, 7))
+                    .as(allSeven)
+                    .containsExactly(
+                            Instant.parse("2026-01-02T00:00:00Z"),
+                            Instant.parse("2026-01-03T00:00:00Z"),
+                            Instant.parse("2026-01-04T00:00:00Z"),
+                            Instant.parse("2026-01-05T00:00:00Z"),
+                            Instant.parse("2026-01-06T00:00:00Z"),
+                            Instant.parse("2026-01-07T00:00:00Z"),
+                            Instant.parse("2026-01-08T00:00:00Z"));
+        }
+        assertThat(fires("0 0 * * FRI-SUN/2", "2026-01-01T00:00:00Z", ZoneOffset.UTC, 3))
+                .containsExactly(
+                        Instant.parse("2026-01-02T00:00:00Z"),
+                        Instant.parse("2026-01-04T00:00:00Z"),
+                        Instant.parse("2026-01-09T00:00:00Z"));
+        for (var everyOtherFromSunday : List.of("0 0 * * 0-7/2", "0 0 * * 7/2", "0 0 * * 0/2", "0 0 * * SUN/2")) {
+            assertThat(fires(everyOtherFromSunday, "2026-01-03T12:00:00Z", ZoneOffset.UTC, 4))
+                    .as(everyOtherFromSunday)
+                    .containsExactly(
+                            Instant.parse("2026-01-04T00:00:00Z"),
+                            Instant.parse("2026-01-06T00:00:00Z"),
+                            Instant.parse("2026-01-08T00:00:00Z"),
+                            Instant.parse("2026-01-10T00:00:00Z"));
+        }
+    }
+
+    @Test
+    void reversedRangesMacrosAndMalformedFieldsAreRejected() {
+        for (var bad : List.of(
+                "0 0 * * WED-MON",
+                "0 0 * * 3-1",
+                "0 0 * * 7-2",
+                "0 0 * * 7-0",
+                "0 22-2 * * *",
+                "0 0 1 NOV-FEB *",
+                "@daily",
+                "*/0 * * * *",
+                "0 0 * * 8",
+                "0 0 * * 1,",
+                "0 0 * * ,1")) {
+            assertThatThrownBy(() -> Cron.validate(bad)).as(bad).isInstanceOf(TaskValidationException.class);
+        }
+    }
+
+    @Test
+    void leapDayAcrossNonLeapCenturyIsFoundWithinSearchHorizon() {
+        assertThat(Cron.next("0 0 29 2 6", Instant.parse("2076-02-29T00:00:00Z")))
+                .contains(Instant.parse("2116-02-29T00:00:00Z"));
     }
 
     @Test

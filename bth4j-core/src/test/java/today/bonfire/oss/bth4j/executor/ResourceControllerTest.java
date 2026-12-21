@@ -399,4 +399,18 @@ class ResourceControllerTest {
         controller.claimed(22, 22, now);
         assertThat(tick(new ResourceSampler.Sample(0, 0.1), 23, 23).limit()).isEqualTo(28);
     }
+
+    @Test
+    void reductionClearsStaleDemandEvidence() {
+        configure(Concurrency.adaptive(8, 200, 0.5, 0.8));
+        ramp();
+        for (int i = 0; i < 4; i++) tick(1, 0.1);
+        controller.claimed(22, 22, now);
+        assertThat(tick(1, 0.1).limit()).isEqualTo(18);
+        var sample = new ResourceSampler.Sample(0, 0.1);
+        for (int i = 0; i < 3; i++) assertThat(tick(sample, limit, 1).limit()).isEqualTo(18);
+        var recovered = tick(sample, limit, 1);
+        assertThat(recovered.limit()).isEqualTo(19);
+        assertThat(recovered.reason()).isEqualTo("demand probe");
+    }
 }

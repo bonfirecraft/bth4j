@@ -84,6 +84,8 @@ stateDiagram-v2
 
 ## Cron definitions and time zones
 
+Cron expressions use the standard 5-field Unix format: minute (`0-59`), hour (`0-23`), day of month (`1-31`), month (`1-12` or `JAN`-`DEC`) and day of week (`0-7` or `SUN`-`SAT`, where both `0` and `7` are Sunday; ranges ending in Sunday such as `FRI-SUN` and `MON-SUN` include Sunday). Lists (`,`), ranges (`-`) and steps (`/`) are supported; when both day of month and day of week are restricted, a date must match both.
+
 A cron expression runs in UTC unless you set a zone. In a zone, the fire times are the wall-clock times that match the expression. Two cases need a rule:
 
 | The zone's clocks | Example in Europe/Berlin | What fires |

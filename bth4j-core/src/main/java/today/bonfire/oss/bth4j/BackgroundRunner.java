@@ -20,6 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import today.bonfire.oss.bth4j.common.JsonMapper;
 import today.bonfire.oss.bth4j.exceptions.TaskConfigurationException;
+import today.bonfire.oss.bth4j.exceptions.TaskValidationException;
 import today.bonfire.oss.bth4j.executor.BackgroundExecutor;
 import today.bonfire.oss.bth4j.executor.DefaultVtExecutor;
 import today.bonfire.oss.bth4j.executor.FixedExecutor;
@@ -262,6 +263,11 @@ public final class BackgroundRunner implements AutoCloseable {
             return;
         }
         taskProcessorService = startTaskProcessorService();
+        if (stopRequested) {
+            log.warn("Background runner {} was stopped while it started", threadGroup.getName());
+            abandonStart();
+            return;
+        }
         log.info("Background runner {} started as runner {} on {}", threadGroup.getName(), runnerId, storeInfo);
         monitoringTask = scheduler.scheduleWithFixedDelay(
                 this::checkServices,
@@ -354,6 +360,7 @@ public final class BackgroundRunner implements AutoCloseable {
      * @return true when every running task finished within the timeout
      */
     public boolean drain(Duration timeout) {
+        if (timeout == null) throw new TaskValidationException("timeout is required");
         quiet();
         var deadline = System.nanoTime() + waitNanos(timeout);
         while (!admission.idle()) {

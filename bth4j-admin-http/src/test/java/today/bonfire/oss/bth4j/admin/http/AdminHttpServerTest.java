@@ -189,6 +189,7 @@ class AdminHttpServerTest {
         assertThat(body).containsEntry("user", "alice").containsEntry("role", "ADMIN");
         assertThat((String) body.get("csrf")).hasSize(43);
         assertThat(res.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
+        assertThat(res.headers().firstValue("Strict-Transport-Security")).isEmpty();
     }
 
     @Test
@@ -550,6 +551,8 @@ class AdminHttpServerTest {
                 HttpResponse.BodyHandlers.ofString());
 
         assertThat(login.statusCode()).isEqualTo(200);
+        assertThat(login.headers().firstValue("Strict-Transport-Security"))
+                .contains("max-age=31536000; includeSubDomains");
         var cookie = login.headers().firstValue("Set-Cookie").orElseThrow();
         assertThat(cookie).contains("HttpOnly", "SameSite=Strict", "Path=/", "Secure");
         var logout = https.send(
@@ -1512,6 +1515,8 @@ class AdminHttpServerTest {
         var res = rawLogin("alice", "s3cret");
 
         assertThat(res.headers().firstValue("Set-Cookie").orElseThrow()).contains("Secure");
+        assertThat(res.headers().firstValue("Strict-Transport-Security"))
+                .contains("max-age=31536000; includeSubDomains");
     }
 
     @Test
@@ -1594,9 +1599,9 @@ class AdminHttpServerTest {
             var expected = List.of(
                     "Admin sign-in of alice (ADMIN) from 127.0.0.1",
                     "Admin sign-in of victor (VIEWER) from 127.0.0.1",
-                    "Admin action POST /api/v1/tasks/1/retry by alice (ADMIN) answered 200",
-                    "Admin action POST /api/v1/schedules/{}/pause by victor (VIEWER) answered 403",
-                    "Admin action POST /api/v1/tasks/by-key/cancel by alice (ADMIN) answered 404");
+                    "Admin action POST /api/v1/tasks/1/retry by alice (ADMIN) from 127.0.0.1 answered 200",
+                    "Admin action POST /api/v1/schedules/{}/pause by victor (VIEWER) from 127.0.0.1 answered 403",
+                    "Admin action POST /api/v1/tasks/by-key/cancel by alice (ADMIN) from 127.0.0.1 answered 404");
             var deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
             while (!messages(logs).containsAll(expected) && System.nanoTime() < deadline) Thread.sleep(10);
             var lines = messages(logs);

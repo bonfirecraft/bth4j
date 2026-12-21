@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import today.bonfire.oss.bth4j.exceptions.TaskConfigurationException;
 import today.bonfire.oss.bth4j.exceptions.TaskStoreException;
 import today.bonfire.oss.bth4j.spi.ClaimRequest;
+import today.bonfire.oss.bth4j.spi.LeaseRef;
 import today.bonfire.oss.bth4j.spi.QueueGrant;
 
 class SqliteTaskStoreTest {
@@ -308,5 +310,69 @@ class SqliteTaskStoreTest {
         assertThatThrownBy(() -> storeOn(connection).ack(1, 1, false, false, null))
                 .isInstanceOf(TaskStoreException.class)
                 .hasCauseReference(failure);
+    }
+
+    @Test
+    void preparedStatementsOptionIsOffByDefaultAndReusesStatementsInAckAllWhenEnabled() throws SQLException {
+        var leases = List.of(new LeaseRef(1, 0), new LeaseRef(2, 0), new LeaseRef(3, 0));
+
+        // Default (off): prepares per lease in ackAll.
+        var defaultConn = mock(Connection.class);
+        var defaultStmt = mock(Statement.class);
+        var defaultPs = mock(PreparedStatement.class);
+        when(defaultConn.getAutoCommit()).thenReturn(true);
+        when(defaultConn.createStatement()).thenReturn(defaultStmt);
+        when(defaultConn.prepareStatement(anyString())).thenReturn(defaultPs);
+        when(defaultPs.executeUpdate()).thenReturn(1);
+        var defaultDs = mock(DataSource.class);
+        when(defaultDs.getConnection()).thenReturn(defaultConn);
+        var defaultStore =
+                SqliteTaskStore.builder().dataSource(defaultDs).namespace("bth").build();
+        assertThat(defaultStore.ackAll(leases, true, false)).containsExactly(true, true, true);
+        verify(defaultConn, times(3)).prepareStatement(anyString());
+
+        // Enabled: prepares once for the whole batch.
+        var prepConn = mock(Connection.class);
+        var prepStmt = mock(Statement.class);
+        var prepPs = mock(PreparedStatement.class);
+        when(prepConn.getAutoCommit()).thenReturn(true);
+        when(prepConn.createStatement()).thenReturn(prepStmt);
+        when(prepConn.prepareStatement(anyString())).thenReturn(prepPs);
+        when(prepPs.executeUpdate()).thenReturn(1);
+        var prepDs = mock(DataSource.class);
+        when(prepDs.getConnection()).thenReturn(prepConn);
+        var prepStore = SqliteTaskStore.builder()
+                .dataSource(prepDs)
+                .namespace("bth")
+                .preparedStatements(true)
+                .build();
+        assertThat(prepStore.ackAll(leases, true, false)).containsExactly(true, true, true);
+        verify(prepConn, times(1)).prepareStatement(anyString());
+
+        // Enabled with keep=false: reuses ackDeleteSql and lazily prepares ackKeyOnlySql once when needed.
+        var delConn = mock(Connection.class);
+        var delStmt = mock(Statement.class);
+        var delPs = mock(PreparedStatement.class);
+        var keyOnlyPs = mock(PreparedStatement.class);
+        when(delConn.getAutoCommit()).thenReturn(true);
+        when(delConn.createStatement()).thenReturn(delStmt);
+        when(delConn.prepareStatement(anyString())).thenAnswer(inv -> {
+            String sql = inv.getArgument(0);
+            return sql.startsWith("DELETE") ? delPs : keyOnlyPs;
+        });
+        // Lease 1 deletes directly; lease 2 falls through to key-only; lease 3 misses both.
+        when(delPs.executeUpdate()).thenReturn(1, 0, 0);
+        when(keyOnlyPs.executeUpdate()).thenReturn(1, 0);
+        var delDs = mock(DataSource.class);
+        when(delDs.getConnection()).thenReturn(delConn);
+        var delStore = SqliteTaskStore.builder()
+                .dataSource(delDs)
+                .namespace("bth")
+                .preparedStatements(true)
+                .build();
+        assertThat(delStore.ackAll(leases, false, false)).containsExactly(true, true, false);
+        verify(delConn, times(2)).prepareStatement(anyString());
+        verify(delPs).close();
+        verify(keyOnlyPs).close();
     }
 }

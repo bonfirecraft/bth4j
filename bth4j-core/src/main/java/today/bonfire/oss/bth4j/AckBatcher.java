@@ -70,13 +70,26 @@ final class AckBatcher {
         } finally {
             lock.unlock();
         }
-        List<Boolean> applied = null;
+        boolean[] results = null;
         Throwable failure = null;
         try {
-            applied = store.ackAll(batch.stream().map(p -> p.lease).toList(), keep, keepPayload);
-            if (applied.size() != batch.size()) {
+            var applied = store.ackAll(batch.stream().map(p -> p.lease).toList(), keep, keepPayload);
+            if (applied == null) {
+                failure = new TaskStoreException("store answered null for " + batch.size() + " acknowledgements");
+            } else if (applied.size() != batch.size()) {
                 failure = new TaskStoreException(
                         "store answered " + applied.size() + " acknowledgements for " + batch.size());
+            } else {
+                results = new boolean[batch.size()];
+                for (var i = 0; i < batch.size(); i++) {
+                    var ok = applied.get(i);
+                    if (ok == null) {
+                        failure = new TaskStoreException(
+                                "store answered null for acknowledgement " + i + " of " + batch.size());
+                        break;
+                    }
+                    results[i] = ok;
+                }
             }
         } catch (RuntimeException | Error e) {
             failure = e;
@@ -87,7 +100,7 @@ final class AckBatcher {
                 var p = batch.get(i);
                 p.done = true;
                 if (failure != null) p.failure = failure;
-                else p.applied = applied.get(i);
+                else p.applied = results[i];
                 if (p != mine) p.woken.signal();
             }
             if (waiting.isEmpty()) {

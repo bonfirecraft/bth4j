@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -197,6 +198,28 @@ class AckBatcherTest {
         assertThatThrownBy(() -> batcher.ack(1, 1))
                 .isInstanceOf(TaskStoreException.class)
                 .hasMessageContaining("answered 0 acknowledgements for 1");
+    }
+
+    @Test
+    void aStoreAnsweringNullOrNullElementsFailsWithoutStallingLaterBatches() {
+        var calls = new int[1];
+        var batcher = new AckBatcher(
+                store(leases -> switch (calls[0]++) {
+                    case 0 -> null;
+                    case 1 -> Arrays.asList((Boolean) null);
+                    default -> allApplied(leases);
+                }),
+                true,
+                false);
+
+        assertThatThrownBy(() -> batcher.ack(1, 1))
+                .isInstanceOf(TaskStoreException.class)
+                .hasMessageContaining("null");
+        assertThatThrownBy(() -> batcher.ack(2, 1))
+                .isInstanceOf(TaskStoreException.class)
+                .hasMessageContaining("null");
+        assertThat(batcher.ack(3, 1)).isTrue();
+        assertThat(batcher.waitingCount()).isZero();
     }
 
     private static void await(CountDownLatch latch) {

@@ -811,6 +811,49 @@ class TaskProcessorCapacityTest {
         assertThat(executor.claims).containsExactly(new Claim(2, 2), new Claim(2, 0));
     }
 
+    @Test
+    void unpolicedMultiQueueClaimSplitsShareEvenlyWhileKeepingFullCap() throws Exception {
+        int first = names.queueId("Q:FIRST");
+        int second = names.queueId("Q:SECOND");
+        int busy = names.queueId("Q:BUSY");
+        var seen = new ArrayList<ClaimRequest>();
+        var observed = StoreInterceptor.around(store, (method, args, real) -> {
+            if (method.equals("claim")) seen.add((ClaimRequest) args[0]);
+            return real.proceed();
+        });
+
+        var executor = new ManualExecutor(4);
+        var processor = processorOn(observed, executor, 4, List.of(first, second), Map.of());
+        var firstIds = enqueue(4, "Q:FIRST");
+        var secondIds = enqueue(4, "Q:SECOND");
+
+        processOnce(processor);
+
+        assertThat(seen).singleElement().satisfies(req -> {
+            assertThat(req.grants()).containsExactly(new QueueGrant(first, 2, 4), new QueueGrant(second, 2, 4));
+        });
+        assertThat(leased(firstIds)).isEqualTo(2);
+        assertThat(leased(secondIds)).isEqualTo(2);
+
+        // When slots < queues, every queue still gets share >= 1 with cap = slots so one busy queue fills all slots.
+        seen.clear();
+        var smallExecutor = new ManualExecutor(2);
+        var threeQueues = processorOn(observed, smallExecutor, 2, List.of(first, second, busy), Map.of());
+        var busyIds = enqueue(4, "Q:BUSY");
+        // Clear Q:FIRST and Q:SECOND by pausing them so only Q:BUSY is claimable
+        store.pauseQueue(first, true);
+        store.pauseQueue(second, true);
+
+        processOnce(threeQueues);
+
+        assertThat(seen).singleElement().satisfies(req -> {
+            assertThat(req.grants())
+                    .containsExactly(
+                            new QueueGrant(first, 1, 2), new QueueGrant(second, 1, 2), new QueueGrant(busy, 1, 2));
+        });
+        assertThat(leased(busyIds)).isEqualTo(2);
+    }
+
     // ---- slots on every exit ----------------------------------------------------------------------------
 
     @Test

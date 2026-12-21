@@ -260,7 +260,7 @@ A logback example that writes them to `admin-audit.log` and keeps them out of th
 | A sign-in | `Admin sign-in of alice (ADMIN) from 203.0.113.7` | the user, the role and the client address |
 | A wrong password or an unknown user | `Admin sign-in refused for the user with key 5f0c..., from 203.0.113.7` | a keyed hash of the name that was tried, never the name: the line reads the same for a user that exists and one that does not. The key is new on every start |
 | A blocked sign-in, once for each block of an address or a name | `Admin sign-in refused, too many attempts ...` | the client address, and the keyed hash when the name is blocked. Further attempts against the same block are not logged, so a client that is not signed in cannot fill the log with them |
-| A POST or DELETE with a session, also a refused one | `Admin action POST /api/v1/tasks/17/retry by alice (ADMIN) answered 200` | the user, the role, the route and the HTTP status. A task id is shown; a queue name, a schedule id and a unique key are not (`/api/v1/schedules/{}/pause`) |
+| A POST or DELETE with a session, also a refused one | `Admin action POST /api/v1/tasks/17/retry by alice (ADMIN) from 203.0.113.7 answered 200` | the user, the role, the client address, the route and the HTTP status. A task id is shown; a queue name, a schedule id and a unique key are not (`/api/v1/schedules/{}/pause`) |
 
 No line carries a password, a session or CSRF token, a unique key or a request body.
 

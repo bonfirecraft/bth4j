@@ -282,16 +282,16 @@ class TaskProcessorService extends CustomThread {
     }
 
     private List<TaskRecord> claim(List<Integer> queues, int count) {
-        return settings.store()
-                .claim(new ClaimRequest(
-                        queues.stream()
-                                .distinct()
-                                .map(q -> new QueueGrant(q, count, count))
-                                .toList(),
-                        count,
-                        lease,
-                        runnerId,
-                        knownTypeIds));
+        var unique = queues.stream().distinct().toList();
+        int n = unique.size();
+        int base = count / n;
+        int rem = count % n;
+        var grants = new ArrayList<QueueGrant>(n);
+        for (int i = 0; i < n; i++) {
+            int share = Math.max(1, base + (i < rem ? 1 : 0));
+            grants.add(new QueueGrant(unique.get(i), share, count));
+        }
+        return settings.store().claim(new ClaimRequest(grants, count, lease, runnerId, knownTypeIds));
     }
 
     /**
@@ -428,7 +428,13 @@ class TaskProcessorService extends CustomThread {
     private void renewLeases() {
         long renewAt = System.nanoTime() + renewInterval.toNanos();
         while (renewalRunning) {
-            sleepQuietly(untilNextCheck(maxRunTimeCheckInterval, renewAt - System.nanoTime()));
+            try {
+                Thread.sleep(untilNextCheck(maxRunTimeCheckInterval, renewAt - System.nanoTime()));
+            } catch (InterruptedException e) {
+                if (!renewalRunning) break;
+                log.warn("Lease renewal thread interrupted while running", e);
+            }
+            if (!renewalRunning) break;
             try {
                 if (System.nanoTime() - renewAt >= 0) {
                     renewAt = System.nanoTime() + renewInterval.toNanos();
