@@ -47,6 +47,7 @@ The tables are created when the runner or client is built. Or run `store.schemaS
 | Namespace | Lower case letters, digits and underscores, starting with a letter, at most 41 characters, and neither `sqlite` nor starting with `sqlite_`, because SQLite reserves table names that start with `sqlite_` |
 | Schema version | 2, stored in `<namespace>_meta`. `init` refuses tables with another version, which includes every database written by bth4j 4.2, and tables that have no `<namespace>_meta`; there is no migration. When the version matches, it only reads. |
 | Clock | The store's `java.time.Clock`: set with `clock(...)` on the builder, `Clock.systemUTC()` by default |
+| Prepared statements | Off by default. Set `preparedStatements(true)` on the builder to reuse prepared statements across rows within batch transactions such as `ackAll`. |
 | JDK 25 | The JVM prints a warning when sqlite-jdbc loads its native library, unless the application starts with `--enable-native-access=ALL-UNNAMED` |
 
 ## Settings on every connection

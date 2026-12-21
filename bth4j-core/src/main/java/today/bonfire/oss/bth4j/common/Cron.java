@@ -57,20 +57,28 @@ public final class Cron {
     });
 
     /**
-     * @param minutes           bits 0..59
-     * @param hours             bits 0..23
-     * @param daysOfMonth       bits 1..31
-     * @param months            bits 1..12
-     * @param daysOfWeek        bits 0..6 (0 = Sunday)
-     * @param everyMinuteOrHour the minute or the hour field starts with a wildcard
+     * @param minutes            bits 0..59
+     * @param hours              bits 0..23
+     * @param daysOfMonth        bits 1..31
+     * @param months             bits 1..12
+     * @param daysOfWeek         bits 0..6 (0 = Sunday)
+     * @param bothDaysRestricted both day-of-month and day-of-week are restricted (neither is {@code *})
+     * @param everyMinuteOrHour  the minute or the hour field starts with a wildcard
      */
     private record Parsed(
-            long minutes, int hours, int daysOfMonth, int months, int daysOfWeek, boolean everyMinuteOrHour) {
+            long minutes,
+            int hours,
+            int daysOfMonth,
+            int months,
+            int daysOfWeek,
+            boolean bothDaysRestricted,
+            boolean everyMinuteOrHour) {
 
         private boolean dayMatches(int year, int month, int day) {
-            if ((daysOfMonth & (1 << day)) == 0) return false;
+            boolean domHit = (daysOfMonth & (1 << day)) != 0;
             int dow = LocalDate.of(year, month, day).getDayOfWeek().getValue() % 7;
-            return (daysOfWeek & (1 << dow)) != 0;
+            boolean dowHit = (daysOfWeek & (1 << dow)) != 0;
+            return bothDaysRestricted ? (domHit || dowHit) : (domHit && dowHit);
         }
 
         /** The next wall-clock minute strictly after {@code local} that matches, whatever the zone. */
@@ -240,6 +248,7 @@ public final class Cron {
                 daysOfMonth,
                 months,
                 daysOfWeek,
+                !fields[2].equals("*") && !fields[4].equals("*"),
                 fields[0].startsWith("*") || fields[1].startsWith("*"));
     }
 

@@ -246,9 +246,6 @@ public final class AdminHttpServer implements AutoCloseable {
             }
             ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
             ex.getResponseHeaders().set("Referrer-Policy", "no-referrer");
-            if (ssl != null || secureCookie) {
-                ex.getResponseHeaders().set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-            }
             var origin = applyCors(ex);
             var method = ex.getRequestMethod();
             var path = ex.getRequestURI().getRawPath();

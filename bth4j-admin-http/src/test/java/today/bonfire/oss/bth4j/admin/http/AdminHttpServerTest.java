@@ -551,8 +551,7 @@ class AdminHttpServerTest {
                 HttpResponse.BodyHandlers.ofString());
 
         assertThat(login.statusCode()).isEqualTo(200);
-        assertThat(login.headers().firstValue("Strict-Transport-Security"))
-                .contains("max-age=31536000; includeSubDomains");
+        assertThat(login.headers().firstValue("Strict-Transport-Security")).isEmpty();
         var cookie = login.headers().firstValue("Set-Cookie").orElseThrow();
         assertThat(cookie).contains("HttpOnly", "SameSite=Strict", "Path=/", "Secure");
         var logout = https.send(
@@ -1515,8 +1514,7 @@ class AdminHttpServerTest {
         var res = rawLogin("alice", "s3cret");
 
         assertThat(res.headers().firstValue("Set-Cookie").orElseThrow()).contains("Secure");
-        assertThat(res.headers().firstValue("Strict-Transport-Security"))
-                .contains("max-age=31536000; includeSubDomains");
+        assertThat(res.headers().firstValue("Strict-Transport-Security")).isEmpty();
     }
 
     @Test
