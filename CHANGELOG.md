@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Micrometer: `MicrometerTaskObserver` increments `bth4j.tasks.finished` with `result="died"` alongside `result="lease_lost"` when `TaskEvent.LeaseExpired` has `dead() == true`. `MicrometerRunnerMetrics` catches `RuntimeException` and `Error` during background count refreshes so one failed poll does not stop later scheduled refreshes.
+- Micrometer: `MicrometerTaskObserver` increments `bth4j.tasks` with `result="died"` alongside `result="lease_lost"` when `TaskEvent.LeaseExpired` has `dead() == true`. `MicrometerRunnerMetrics` catches `RuntimeException` and `Error` during background count refreshes so one failed poll does not stop later scheduled refreshes.
 - Adaptive concurrency: `DefaultVtExecutor` requests demand-probe concurrency growth only while in-flight slots are free (`SlotGate.availableInFlight() > 0`), and `ResourceController.reduce()` clears demand recorded before a reduction.
 - Runner: `AckBatcher` checks for a null outcome before taking the batch lock, `BackgroundRunner.drain(null)` throws `NullPointerException`, `BackgroundRunner.start()` re-checks `stopRequested` after starting the task processor, `TaskProcessorService` preserves the thread interrupt status during lease renewal, and unpoliced multi-queue claim shares split evenly while keeping each queue's cap at the full batch size.
 - PostgreSQL and Redis: `PostgresTaskStore.commitSchedule` bounds concurrent contention retries, and `RedisScripts` guards `tonumber(...)` conversions against nil fields.

@@ -291,18 +291,21 @@ public final class AdminHttpServer implements AutoCloseable {
                 // the response may already be committed; the failure is logged above
             }
         } finally {
-            if (actor[0] != null) {
-                securityLog(
-                        "Admin action {} {} by {} ({}) from {} answered {}",
-                        ex.getRequestMethod(),
-                        auditedRoute(ex.getRequestURI().getRawPath()),
-                        actor[0].user(),
-                        actor[0].role(),
-                        clientAddress(ex).getHostAddress(),
-                        ex.getResponseCode());
+            try {
+                if (actor[0] != null) {
+                    securityLog(
+                            "Admin action {} {} by {} ({}) from {} answered {}",
+                            ex.getRequestMethod(),
+                            auditedRoute(ex.getRequestURI().getRawPath()),
+                            actor[0].user(),
+                            actor[0].role(),
+                            clientAddress(ex).getHostAddress(),
+                            ex.getResponseCode());
+                }
+            } finally {
+                RequestLimits.responding();
+                ex.close();
             }
-            RequestLimits.responding();
-            ex.close();
         }
     }
 

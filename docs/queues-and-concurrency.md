@@ -58,7 +58,7 @@ These rules apply:
 
 ### How a claim uses the policies
 
-All queues' shares and caps go to the store in one atomic claim per cycle. The store first tries each share in order. It then offers unused slots to queues that filled their share, respecting each cap.
+All queues' shares and caps go to the store in one atomic claim per cycle. The store first tries each share in order. It then offers unused slots to queues that filled their share, respecting each cap. Without queue policies, the first pass divides the batch evenly across the queues being processed (at least one slot each) and the second pass fills any remaining slots from whichever queues have work.
 
 ```mermaid
 flowchart TD
@@ -162,6 +162,7 @@ More rules for growth:
 
 - A full claim restores demand evidence. An empty claim leaves the slot free, which stops growth.
 - Probes obey the same resource checks and cooldowns as other growth.
+- Probes run only while an in-flight slot is free, so a store stall that fills the twice-limit outcome bound does not push the limit up.
 - For targets below 0.2 these margins scale proportionally.
 - Each tick makes at most one increase.
 - Free slots always prevent growth.
@@ -176,6 +177,8 @@ More rules for growth:
 | Smoothed CPU above its target plus 0.03 for 1 second | reduces the limit by 20%, at most once per second, and blocks growth for 2 seconds |
 
 Memory takes priority.
+
+A reduction clears demand evidence recorded before the reduction, so growth after the cooldown needs a fresh full claim or a probe.
 
 Shrinking never cancels tasks or blocks waiting for them. Permits may remain negative until occupied slots finish. Saturated growth and probes can recover even while those tasks keep running.
 
