@@ -48,6 +48,10 @@ final class ResourceController {
     }
 
     Decision tick(ResourceSampler.Sample sample, int occupied, int active, long now) {
+        return tick(sample, occupied, active, true, now);
+    }
+
+    Decision tick(ResourceSampler.Sample sample, int occupied, int active, boolean allowProbe, long now) {
         boolean validCpu = cpu.update(sample.cpu(), now);
         boolean validHeap = heap.update(sample.heap(), now);
         boolean validSystem = system == null || system.update(sample.system(), now);
@@ -96,7 +100,7 @@ final class ResourceController {
                     demandUsed = true;
                     return grow(1, "near resource targets");
                 }
-            } else if (below(sample, 0.05) && ready(probe, now, 5 * SECOND)) {
+            } else if (allowProbe && below(sample, 0.05) && ready(probe, now, 5 * SECOND)) {
                 probe = now;
                 return grow(1, "demand probe");
             }
@@ -127,6 +131,8 @@ final class ResourceController {
 
     private Decision reduce(int value, String reason) {
         limit = value;
+        demand = null;
+        demandUsed = false;
         return decision(reason);
     }
 

@@ -94,7 +94,7 @@ final class SlotGate {
         return Math.min(slots.availablePermits(), inFlight.availablePermits());
     }
 
-    /** Free in-flight permits; for tests. */
+    /** Free in-flight permits. */
     int availableInFlight() {
         return inFlight.availablePermits();
     }

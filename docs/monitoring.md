@@ -265,7 +265,7 @@ MicrometerRunnerMetrics metrics = MicrometerRunnerMetrics.bind(runner, registry,
 | `result` | `succeeded`, `retried`, `died`, `rescheduled`, `cancelled`, `expired`, `lease_lost` |
 | `outcome` | `applied`, `lost`, `unknown` |
 
-`expired` and `lease_lost` carry the `type` and `queue` of the task. When the observer's event could not name one of them, the tag is `unknown`.
+`expired` and `lease_lost` carry the `type` and `queue` of the task. When the observer's event could not name one of them, the tag is `unknown`. A task whose expired lease uses up its last attempt increments `bth4j.tasks` twice, once with `result="lease_lost"` and once with `result="died"`.
 
 The observer's tags are only names and results, never ids or messages, so the number of meters stays bounded.
 

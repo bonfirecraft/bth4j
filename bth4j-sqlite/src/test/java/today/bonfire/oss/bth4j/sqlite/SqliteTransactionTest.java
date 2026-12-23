@@ -780,4 +780,60 @@ class SqliteTransactionTest {
         assertThat(scalar("SELECT count(*) FROM " + prefix + "_task WHERE id = " + t.id()))
                 .isZero();
     }
+
+    @Test
+    void ackAllWithPreparedStatementsEnabledHandlesDeleteKeyOnlyKeepAndDuplicates() {
+        var prepStore = SqliteTaskStore.builder()
+                .dataSource(database.dataSource())
+                .namespace(SqliteTestSupport.prefix("prep" + NAMESPACES.incrementAndGet()))
+                .clock(clock)
+                .preparedStatements(true)
+                .build();
+        prepStore.init();
+
+        int q = prepStore.queueId("default");
+        int ty = prepStore.typeId("work");
+        int r = prepStore.allocateRunnerId("prep-runner", Set.of(q), Set.of(ty));
+        long base = prepStore.allocateIds(5);
+
+        var t0 = SqliteTestSupport.task(base, q, ty, clock.instant()).build();
+        var t1 = SqliteTestSupport.task(base + 1, q, ty, clock.instant())
+                .uniqueKey("k1")
+                .keyKeep(Duration.ofHours(1))
+                .build();
+        var dup = SqliteTestSupport.task(base + 2, q, ty, clock.instant())
+                .uniqueKey("k1")
+                .keyKeep(Duration.ofHours(1))
+                .build();
+        var t2 = SqliteTestSupport.task(base + 3, q, ty, clock.instant()).build();
+        var t3 = SqliteTestSupport.task(base + 4, q, ty, clock.instant()).build();
+
+        assertThat(prepStore.enqueueAll(List.of(t0, t1, dup, t2, t3)))
+                .containsExactly(
+                        EnqueueOutcome.STORED,
+                        EnqueueOutcome.STORED,
+                        new EnqueueOutcome.DuplicateKey(t1.id()),
+                        EnqueueOutcome.STORED,
+                        EnqueueOutcome.STORED);
+
+        var claimed = prepStore.claim(new ClaimRequest(List.of(new QueueGrant(q, 10, 10)), 10, LEASE, r, null));
+        assertThat(claimed).hasSize(4);
+
+        var lease0 = new LeaseRef(claimed.get(0).id(), claimed.get(0).revision());
+        var lease1 = new LeaseRef(claimed.get(1).id(), claimed.get(1).revision());
+        var lease2 = new LeaseRef(claimed.get(2).id(), claimed.get(2).revision());
+        var lease3 = new LeaseRef(claimed.get(3).id(), claimed.get(3).revision());
+
+        // keep=false: deletes lease0, transitions lease1 to key-only row, rejects duplicate lease1.
+        assertThat(prepStore.ackAll(List.of(lease0, lease1, lease1), false, false))
+                .containsExactly(true, true, false);
+        assertThat(prepStore.enqueue(SqliteTestSupport.task(prepStore.allocateIds(1), q, ty, clock.instant())
+                        .uniqueKey("k1")
+                        .build()))
+                .isEqualTo(new EnqueueOutcome.DuplicateKey(t1.id()));
+
+        // keep=true: marks remaining two leases succeeded.
+        assertThat(prepStore.ackAll(List.of(lease2, lease3), true, false)).containsExactly(true, true);
+        assertThat(prepStore.counts().get(q).succeeded()).isEqualTo(2);
+    }
 }

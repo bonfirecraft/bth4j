@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import today.bonfire.oss.bth4j.exceptions.TaskConfigurationException;
 import today.bonfire.oss.bth4j.exceptions.TaskStoreException;
+import today.bonfire.oss.bth4j.exceptions.TaskValidationException;
 import today.bonfire.oss.bth4j.executor.FixedExecutor;
 import today.bonfire.oss.bth4j.testing.InMemoryStore;
 import today.bonfire.oss.bth4j.testing.MutableClock;
@@ -748,6 +749,21 @@ class BackgroundRunnerCoverageTest {
         var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (runner.health().status() != status && System.nanoTime() < deadline) Thread.sleep(5);
         assertThat(runner.health().status()).isEqualTo(status);
+    }
+
+    @Test
+    void drainRejectsNullTimeoutWithoutQuietingRunner() {
+        var runner = BackgroundRunner.builder()
+                .store(InMemoryStore.builder().clock(new MutableClock()).build())
+                .build();
+        try {
+            assertThatThrownBy(() -> runner.drain(null))
+                    .isInstanceOf(TaskValidationException.class)
+                    .hasMessageContaining("timeout");
+            assertThat(runner.isQuiet()).isFalse();
+        } finally {
+            runner.stop();
+        }
     }
 
     @Test

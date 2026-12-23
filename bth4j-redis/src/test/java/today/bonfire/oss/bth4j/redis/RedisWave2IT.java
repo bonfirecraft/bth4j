@@ -1026,4 +1026,22 @@ class RedisWave2IT {
 
         assertThat(jedis.smembers(keys.paused)).containsExactly(String.valueOf(other));
     }
+
+    @Test
+    void finishCancelledExpiredAndRetryHandleDamagedTaskHashes() {
+        var leased = leased(80);
+        jedis.hdel(keys.task(80), Keys.F_LEASE);
+
+        assertThat(store.finishCancelledExpired(leased.id(), leased.revision(), "missing-lease", true, null))
+                .isTrue();
+        var cancelled = store.task(80).orElseThrow();
+        assertThat(cancelled.state()).isEqualTo(TaskState.CANCELLED);
+
+        jedis.hset(keys.task(80), Keys.F_STATE, "not-a-number");
+        try {
+            assertThat(store.retry(80, cancelled.revision())).isEqualTo(RetryOutcome.NOT_RETRYABLE);
+        } finally {
+            jedis.del(keys.task(80), keys.data(80));
+        }
+    }
 }

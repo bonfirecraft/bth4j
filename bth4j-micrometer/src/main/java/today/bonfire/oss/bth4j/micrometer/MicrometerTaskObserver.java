@@ -68,7 +68,12 @@ public final class MicrometerTaskObserver implements TaskObserver {
             case TaskEvent.Died e -> countTask(e.task(), "died", e.outcome());
             case TaskEvent.Rescheduled e -> countTask(e.task(), "rescheduled", e.outcome());
             case TaskEvent.Cancelled e -> countTask(e.task(), "cancelled", e.outcome());
-            case TaskEvent.LeaseExpired e -> count(e.type(), e.queue(), "lease_lost", TaskEvent.Outcome.APPLIED);
+            case TaskEvent.LeaseExpired e -> {
+                count(e.type(), e.queue(), "lease_lost", TaskEvent.Outcome.APPLIED);
+                if (e.dead()) {
+                    count(e.type(), e.queue(), "died", TaskEvent.Outcome.APPLIED);
+                }
+            }
             case TaskEvent.Expired e -> count(e.type(), e.queue(), "expired", TaskEvent.Outcome.APPLIED);
             case TaskEvent.Deferred e ->
                 registry.counter(DEFERRED, commonTags.and("type", e.type(), "queue", e.queue()))

@@ -140,6 +140,7 @@ public final class SqliteTaskStore implements FullStore {
 
     private final DataSource dataSource;
     private final Clock clock;
+    private final boolean preparedStatements;
     private final ReentrantLock writeLock = new ReentrantLock();
     private final String namespace;
     private final String meta;
@@ -174,6 +175,7 @@ public final class SqliteTaskStore implements FullStore {
         private DataSource dataSource;
         private String namespace;
         private Clock clock = Clock.systemUTC();
+        private boolean preparedStatements;
 
         private Builder() {}
 
@@ -203,6 +205,15 @@ public final class SqliteTaskStore implements FullStore {
         }
 
         /**
+         * Reuses a single {@link PreparedStatement} across rows within a batch transaction (such as {@code ackAll}).
+         * Default: {@code false}.
+         */
+        public Builder preparedStatements(boolean preparedStatements) {
+            this.preparedStatements = preparedStatements;
+            return this;
+        }
+
+        /**
          * @throws TaskConfigurationException when the data source or the clock is null or the namespace is not allowed
          */
         public SqliteTaskStore build() {
@@ -215,13 +226,14 @@ public final class SqliteTaskStore implements FullStore {
                         + " would make table names starting with sqlite_," + " which SQLite reserves for itself");
             }
             if (clock == null) throw new TaskConfigurationException("clock is required");
-            return new SqliteTaskStore(dataSource, namespace, clock);
+            return new SqliteTaskStore(dataSource, namespace, clock, preparedStatements);
         }
     }
 
-    private SqliteTaskStore(DataSource dataSource, String namespace, Clock clock) {
+    private SqliteTaskStore(DataSource dataSource, String namespace, Clock clock, boolean preparedStatements) {
         this.dataSource = dataSource;
         this.clock = clock;
+        this.preparedStatements = preparedStatements;
         this.namespace = namespace;
         this.meta = namespace + "_meta";
         this.queue = namespace + "_queue";
@@ -876,7 +888,45 @@ public final class SqliteTaskStore implements FullStore {
         return inTransaction(c -> {
             long now = clock.millis();
             var out = new ArrayList<Boolean>(leases.size());
-            for (var ref : leases) out.add(ackStatement(c, now, ref.id(), ref.revision(), keep, keepPayload));
+            if (!preparedStatements || leases.size() <= 1) {
+                for (var ref : leases) out.add(ackStatement(c, now, ref.id(), ref.revision(), keep, keepPayload));
+                return out;
+            }
+            if (keep) {
+                try (var ps = c.prepareStatement(ackKeepSql)) {
+                    for (var ref : leases) {
+                        bind(ps, now, ref.id(), ref.revision(), keepPayload);
+                        out.add(ps.executeUpdate() == 1);
+                    }
+                }
+                return out;
+            }
+            PreparedStatement keyOnlyPs = null;
+            Throwable primary = null;
+            try (var delPs = c.prepareStatement(ackDeleteSql)) {
+                for (var ref : leases) {
+                    bind(delPs, ref.id(), ref.revision());
+                    if (delPs.executeUpdate() == 1) {
+                        out.add(true);
+                        continue;
+                    }
+                    if (keyOnlyPs == null) keyOnlyPs = c.prepareStatement(ackKeyOnlySql);
+                    bind(keyOnlyPs, now, ref.id(), ref.revision());
+                    out.add(keyOnlyPs.executeUpdate() == 1);
+                }
+            } catch (Throwable t) {
+                primary = t;
+                throw t;
+            } finally {
+                if (keyOnlyPs != null) {
+                    try {
+                        keyOnlyPs.close();
+                    } catch (Throwable closeErr) {
+                        if (primary != null) primary.addSuppressed(closeErr);
+                        else throw closeErr;
+                    }
+                }
+            }
             return out;
         });
     }

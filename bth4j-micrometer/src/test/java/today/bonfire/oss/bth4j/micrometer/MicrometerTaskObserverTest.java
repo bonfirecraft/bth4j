@@ -97,6 +97,18 @@ class MicrometerTaskObserverTest {
                 .tags("type", "send", "queue", "emails", "result", "lease_lost", "outcome", "applied")
                 .counter();
         assertThat(counter.count()).isEqualTo(1);
+        assertThat(registry.find(MicrometerTaskObserver.TASKS)
+                        .tags("result", "died")
+                        .counter())
+                .isNull();
+    }
+
+    @Test
+    void leaseExpiredThatKillsTheTaskAlsoCountsAsDied() {
+        observer.onEvent(new TaskEvent.LeaseExpired(9, "emails", "send", 3, 3, true));
+
+        assertThat(count("lease_lost", "applied")).isEqualTo(1);
+        assertThat(count("died", "applied")).isEqualTo(1);
     }
 
     @Test

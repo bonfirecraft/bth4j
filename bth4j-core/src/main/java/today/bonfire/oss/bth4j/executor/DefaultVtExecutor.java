@@ -103,7 +103,8 @@ public class DefaultVtExecutor implements BackgroundExecutor {
         int old = maxConcurrentTasks.get();
         // slots the in-flight bound keeps a claim from using count as occupied
         int occupied = old - gate.usable();
-        var decision = controller.tick(sample, occupied, activeCount(), now);
+        // hold demand probing while the in-flight bound is completely exhausted by slow outcome writes
+        var decision = controller.tick(sample, occupied, activeCount(), gate.availableInFlight() > 0, now);
         for (var signal : decision.unavailable()) {
             var detail = "The " + signal + " reading is unavailable: adaptive concurrency cannot grow and decays to"
                     + " its minimum while it lasts";

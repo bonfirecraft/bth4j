@@ -291,17 +291,21 @@ public final class AdminHttpServer implements AutoCloseable {
                 // the response may already be committed; the failure is logged above
             }
         } finally {
-            if (actor[0] != null) {
-                securityLog(
-                        "Admin action {} {} by {} ({}) answered {}",
-                        ex.getRequestMethod(),
-                        auditedRoute(ex.getRequestURI().getRawPath()),
-                        actor[0].user(),
-                        actor[0].role(),
-                        ex.getResponseCode());
+            try {
+                if (actor[0] != null) {
+                    securityLog(
+                            "Admin action {} {} by {} ({}) from {} answered {}",
+                            ex.getRequestMethod(),
+                            auditedRoute(ex.getRequestURI().getRawPath()),
+                            actor[0].user(),
+                            actor[0].role(),
+                            clientAddress(ex).getHostAddress(),
+                            ex.getResponseCode());
+                }
+            } finally {
+                RequestLimits.responding();
+                ex.close();
             }
-            RequestLimits.responding();
-            ex.close();
         }
     }
 
@@ -572,7 +576,7 @@ public final class AdminHttpServer implements AutoCloseable {
         var forwardedFor = ex.getRequestHeaders().get("X-Forwarded-For");
         if (forwardedFor != null && !clientAddress.trusts(peer) && forwardedHeaderIgnored.compareAndSet(false, true)) {
             log.warn(
-                    "A login from {} carried X-Forwarded-For and the header was ignored, because that address is"
+                    "A request from {} carried X-Forwarded-For and the header was ignored, because that address is"
                             + " not a trusted proxy. When the server is behind a proxy, name it with addTrustedProxy,"
                             + " or all clients are counted as one. This is logged once.",
                     peer.getHostAddress());

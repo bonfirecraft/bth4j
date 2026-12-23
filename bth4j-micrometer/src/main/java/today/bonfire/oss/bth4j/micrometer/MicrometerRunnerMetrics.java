@@ -115,7 +115,7 @@ public final class MicrometerRunnerMetrics implements AutoCloseable {
                     .strongReference(true)
                     .register(registry));
             refresh();
-            poller.scheduleWithFixedDelay(this::refresh, millis, millis, TimeUnit.MILLISECONDS);
+            poller.scheduleWithFixedDelay(this::pollOnce, millis, millis, TimeUnit.MILLISECONDS);
         } catch (RuntimeException | Error e) {
             // the tags stay reserved until bind has seen the failure and releases them itself: released here, another
             // binding could take them and lose them again to that release
@@ -206,6 +206,15 @@ public final class MicrometerRunnerMetrics implements AutoCloseable {
         } catch (RuntimeException | Error e) {
             unbind(registry, tags);
             throw e;
+        }
+    }
+
+    /** Runs {@link #refresh()} on the poller thread; an {@link Error} is logged so the schedule stays alive. */
+    private void pollOnce() {
+        try {
+            refresh();
+        } catch (RuntimeException | Error e) {
+            log.error("Runner metrics refresh failed, it runs again at its next interval", e);
         }
     }
 

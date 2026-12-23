@@ -18,6 +18,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -463,6 +464,30 @@ class MicrometerRunnerMetricsTest {
             assertThat(failing.get("bth4j.runner.up").gauge().value()).isEqualTo(1);
         }
         assertThat(failing.getMeters()).isEmpty();
+    }
+
+    @Test
+    void pollerSurvivesAnErrorAndKeepsRefreshing() throws Exception {
+        var throwError = new AtomicBoolean(false);
+        var errorThrown = new CountDownLatch(1);
+        beforeCountsReturn = () -> {
+            if (throwError.compareAndSet(true, false)) {
+                errorThrown.countDown();
+                throw new AssertionError("boom");
+            }
+        };
+        try (var metrics = MicrometerRunnerMetrics.bind(admin, () -> 0, registry, Duration.ofMillis(10))) {
+            throwError.set(true);
+            assertThat(errorThrown.await(5, TimeUnit.SECONDS)).isTrue();
+
+            counts.set(Map.of("q", new StateCounts(7, 0, 0, 0, 0, 0, 0)));
+            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while ((registry.find("bth4j.tasks.state").tag("queue", "q").gauge() == null || state("q", "queued") != 7)
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertThat(state("q", "queued")).isEqualTo(7);
+        }
     }
 
     @Test

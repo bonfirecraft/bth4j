@@ -1515,9 +1515,10 @@ public final class PostgresTaskStore implements FullStore {
         StoreArguments.requireKey(o.uniqueKey());
         var fixedDelay = due.definition().isFixedDelay();
         SqlFunction<CommitOutcome> commit = c -> {
-            boolean stored;
+            boolean stored = false;
             var releaseFirst = false;
-            while (true) {
+            var settled = false;
+            for (int round = 0; round < SETTLE_ROUNDS; round++) {
                 if (o.uniqueKey() != null) {
                     // the schedule row before the key holder's row, the order every other schedule write takes
                     try (var ps = c.prepareStatement("SELECT 1 FROM " + schedule + " WHERE id = ? FOR UPDATE")) {
@@ -1564,7 +1565,10 @@ public final class PostgresTaskStore implements FullStore {
                         }
                     }
                 }
-                if (stored) break;
+                if (stored) {
+                    settled = true;
+                    break;
+                }
                 var holderExpired = keyHolderExpired(c, o.uniqueKey());
                 if (holderExpired == null) {
                     // the row that was in the way is gone again: whether it held the id or the key cannot be told
@@ -1572,11 +1576,17 @@ public final class PostgresTaskStore implements FullStore {
                     c.rollback();
                     continue;
                 }
-                if (releaseFirst || !holderExpired) break;
+                if (releaseFirst || !holderExpired) {
+                    settled = true;
+                    break;
+                }
                 // the key is held only by a task whose key window has passed: undo the advance, free the key, and
                 // commit again with the schedule row locked first
                 c.rollback();
                 releaseFirst = true;
+            }
+            if (!settled) {
+                throw new TaskStoreException("commitSchedule did not settle for schedule " + due.scheduleId());
             }
             if (fixedDelay) {
                 try (var ps = c.prepareStatement("UPDATE " + schedule + " SET occurrence_id = ? WHERE id = ?"
