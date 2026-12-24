@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [5.1.0] - 2026-12-24
 
 ### Added
 
@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `bth4j-core` no longer depends on `com.cronutils:cron-utils`; its only runtime dependency is `slf4j-api`. Cron schedules use an internal 5-field Unix cron parser with the same time-zone gap and overlap rules and the standard Unix union rule when both day of month and day of week are restricted (neither is `*`). Both `0` and `7` denote Sunday, ranges starting or ending at Sunday (`SUN-TUE`, `0-2`, `FRI-SUN`, `5-0`, `5-7`) and Sunday steps (`7/2`, `0/2`) are accepted, reversed wrap-around ranges (`WED-MON`, `7-2`, `22-2`) are refused, and the search horizon covers 40 years so leap-day schedules with a weekday restriction or across a non-leap century year find their next fire.
 - Rolling upgrades from 5.0.2 or older: `cron-utils` in 5.0.2 mapped `SUN` to `7` and refused `SUN-TUE` and `5-0`. While 5.0.2 or older runners are still polling the store, do not register schedules using `SUN-TUE` or `5-0` (write `0-2` and `FRI-SUN` or `5-7` until every runner is upgraded); an older runner that reads `SUN-TUE` or `5-0` cannot evaluate the definition, records a `schedule-broken` issue and moves its next fire time ahead by at least an hour.
+- `bth4j-redis` depends on Jedis 8.1.1 (`today.bonfire.oss:jedis`, was 8.1.0), which uses `today.bonfire.oss:simple-object-pool` 3.0.1.
+- Updated repository and SCM URLs to the `bonfirecraft` GitHub organization.
 
 ### Fixed
 
